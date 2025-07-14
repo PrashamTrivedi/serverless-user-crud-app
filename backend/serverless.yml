@@ -1,17 +1,24 @@
 service: serverless-user-crud-api
 
-frameworkVersion: '3'
-
 provider:
   name: aws
-  runtime: nodejs18.x
-  region: us-east-1
+  runtime: nodejs22.x
+  region: ap-south-1
   stage: ${opt:stage, 'dev'}
   environment:
     USERS_TABLE: ${self:service}-users-${self:provider.stage}
     TEAMS_TABLE: ${self:service}-teams-${self:provider.stage}
     USER_POOL_ID: !Ref UserPool
     USER_POOL_CLIENT_ID: !Ref UserPoolClient
+  httpApi:
+    cors: true
+    authorizers:
+      CognitoAuthorizer:
+        type: jwt
+        identitySource: $request.header.Authorization
+        issuerUrl: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+        audience:
+          - !Ref UserPoolClient
   iam:
     role:
       statements:
@@ -28,26 +35,23 @@ provider:
             - !GetAtt TeamsTable.Arn
 
 plugins:
-  - serverless-esbuild
   - serverless-offline
 
-custom:
+build:
   esbuild:
     bundle: true
     minify: true
     sourcemap: true
     target: node18
     platform: node
-    concurrency: 10
 
 functions:
   postConfirmation:
     handler: src/handlers/postConfirmation.handler
     events:
       - cognitoUserPool:
-          pool: !Ref UserPool
+          pool: UserPool
           trigger: PostConfirmation
-          existing: false
 
   getProfile:
     handler: src/handlers/profile.getProfile
@@ -105,36 +109,6 @@ functions:
 
 resources:
   Resources:
-    HttpApi:
-      Type: AWS::ApiGatewayV2::Api
-      Properties:
-        Name: ${self:service}-${self:provider.stage}
-        ProtocolType: HTTP
-        CorsConfiguration:
-          AllowOrigins:
-            - "*"
-          AllowHeaders:
-            - Content-Type
-            - Authorization
-          AllowMethods:
-            - GET
-            - POST
-            - PUT
-            - DELETE
-            - OPTIONS
-
-    CognitoAuthorizer:
-      Type: AWS::ApiGatewayV2::Authorizer
-      Properties:
-        Name: CognitoAuthorizer
-        ApiId: !Ref HttpApi
-        AuthorizerType: JWT
-        IdentitySource:
-          - $request.header.Authorization
-        JwtConfiguration:
-          Audience:
-            - !Ref UserPoolClient
-          Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
 
     UserPool:
       Type: AWS::Cognito::UserPool
@@ -156,8 +130,6 @@ resources:
             AttributeDataType: String
             Required: true
             Mutable: true
-        LambdaConfig:
-          PostConfirmation: !GetAtt PostConfirmationLambdaFunction.Arn
 
     UserPoolClient:
       Type: AWS::Cognito::UserPoolClient
@@ -166,16 +138,16 @@ resources:
         UserPoolId: !Ref UserPool
         GenerateSecret: false
         ExplicitAuthFlows:
-          - ADMIN_NO_SRP_AUTH
-          - USER_PASSWORD_AUTH
+          - ALLOW_USER_PASSWORD_AUTH
           - ALLOW_REFRESH_TOKEN_AUTH
+          - ALLOW_USER_SRP_AUTH
         TokenValidityUnits:
           IdToken: hours
           AccessToken: hours
           RefreshToken: days
-        IdTokenValidity: 1
+        IdTokenValidity: 24
         AccessTokenValidity: 1
-        RefreshTokenValidity: 30
+        RefreshTokenValidity: 7
 
     UsersTable:
       Type: AWS::DynamoDB::Table
@@ -227,7 +199,7 @@ resources:
             - Effect: Allow
               Principal: "*"
               Action: s3:GetObject
-              Resource: !Sub "${S3Bucket}/*"
+              Resource: !Sub "${S3Bucket.Arn}/*"
 
     CloudFrontDistribution:
       Type: AWS::CloudFront::Distribution
@@ -266,19 +238,19 @@ resources:
     ApiGatewayUrl:
       Description: URL of the HTTP API
       Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
-    
+
     UserPoolId:
       Description: ID of the Cognito User Pool
       Value: !Ref UserPool
-    
+
     UserPoolClientId:
       Description: ID of the Cognito User Pool Client
       Value: !Ref UserPoolClient
-    
+
     S3BucketName:
       Description: Name of the S3 bucket for frontend
       Value: !Ref S3Bucket
-    
+
     CloudFrontUrl:
       Description: URL of the CloudFront distribution
       Value: !Sub "https://${CloudFrontDistribution.DomainName}"
