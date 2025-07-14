@@ -2,7 +2,7 @@ import axios, { AxiosResponse } from 'axios';
 import { User, Team, ApiResponse, AuthTokens } from '../types';
 import { getCurrentSession, refreshAuthTokens, signOut } from './auth';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://your-api-gateway-url.execute-api.us-east-1.amazonaws.com';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://your-api-gateway-url.execute-api.us-east-1.amazonaws.com';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

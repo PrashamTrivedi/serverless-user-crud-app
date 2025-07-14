@@ -10,9 +10,9 @@ import './App.css';
 
 const App: React.FC = () => {
   useEffect(() => {
-    const userPoolId = process.env.REACT_APP_USER_POOL_ID;
-    const userPoolClientId = process.env.REACT_APP_USER_POOL_CLIENT_ID;
-    const region = process.env.REACT_APP_AWS_REGION || 'us-east-1';
+    const userPoolId = import.meta.env.VITE_USER_POOL_ID;
+    const userPoolClientId = import.meta.env.VITE_USER_POOL_CLIENT_ID;
+    const region = import.meta.env.VITE_AWS_REGION || 'us-east-1';
 
     if (userPoolId && userPoolClientId) {
       configureAmplify(userPoolId, userPoolClientId, region);
